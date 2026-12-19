@@ -41,19 +41,22 @@ t = np.linspace(0, T, N_ech, endpoint=False)   # 0 à 1 s, pas = 1/fs
 print(f"fs = {fs / 1e3:g} kHz  |  t : {N_ech} points de 0 à {t[-1]:.5f} s, "
       f"pas = {(t[1] - t[0]) * 1e6:.2f} µs")
 
-# ---------- Signaux reçus ----------
+# ---------- Observation X : signaux complexes exp(2*pi*j*f*t) ----------
 k = 2 * np.pi / lam                                          # nombre d'onde
 Av = np.exp(-1j * k * np.outer(pos, np.sin(np.radians(theta))))   # vecteurs directionnels (M x 2)
 
-# Chaque source : porteuse à f0 modulée par une enveloppe aléatoire propre
-# (les enveloppes différentes rendent les deux sources décorrélées, condition de MUSIC)
-porteuse = np.exp(1j * 2 * np.pi * f0 * t)
-env = (rng.standard_normal((2, N_ech)) + 1j * rng.standard_normal((2, N_ech))) / np.sqrt(2)
-S = A_s[:, None] * env * porteuse            # signaux sources s1(t), s2(t)  (2 x N_ech)
+# Retard de l'onde plane i sur le capteur m : tau[m, i] = x_m . sin(theta_i) / c
+tau = np.outer(pos, np.sin(np.radians(theta))) / c           # (M x 2), en s
+
+# X[m, n] = somme_i  A_i . exp(2*pi*j*f0*(t_n - tau[m, i]))  +  bruit
+X = np.zeros((M, N_ech), dtype=complex)
+for i in range(len(theta)):
+    X += A_s[i] * np.exp(2j * np.pi * f0 * (t[None, :] - tau[:, i, None]))
+
 sigma_b = 10 ** (-RSB_dB / 20)
 B = sigma_b * (rng.standard_normal((M, N_ech))
                + 1j * rng.standard_normal((M, N_ech))) / np.sqrt(2)        # bruit capteurs
-X = Av @ S + B                                               # signaux reçus (M x N_ech)
+X = X + B                                                    # observation (M x N_ech)
 
 # ---------- Matrice de covariance ----------
 R = X @ X.conj().T / N_ech
